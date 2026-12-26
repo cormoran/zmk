@@ -101,14 +101,24 @@ struct zmk_rpc_custom_storage {
     uintptr_t *generation;
 };
 
-struct zmk_rpc_custom_storage zmk_rpc_custom_shared_storage(void);
+struct zmk_rpc_custom_storage zmk_rpc_custom_shared_storage(size_t required);
 
+#ifdef CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_AUTO
+#define ZMK_RPC_CUSTOM_CAN_SHARE(type) (__alignof__(type) <= __alignof__(z_max_align_t))
+/* nm reads the target ABI size from each archive. The linker drops these
+ * unreferenced markers, including the one-byte placeholders for private types. */
+#define ZMK_RPC_RESPONSE_SIZE_MARKER(id, type)                                                     \
+    static unsigned char                                                                           \
+        zmk_response_size_##id[ZMK_RPC_CUSTOM_CAN_SHARE(type) ? sizeof(type) : 1] __used;
+#else
+#define ZMK_RPC_RESPONSE_SIZE_MARKER(id, type)
 #if CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_SIZE > 0
 #define ZMK_RPC_CUSTOM_CAN_SHARE(type)                                                             \
     (sizeof(type) <= CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_SIZE &&                \
      __alignof__(type) <= __alignof__(z_max_align_t))
 #else
 #define ZMK_RPC_CUSTOM_CAN_SHARE(type) false
+#endif
 #endif
 
 /**
@@ -119,10 +129,11 @@ struct zmk_rpc_custom_storage zmk_rpc_custom_shared_storage(void);
  * Do not use these buffers for notifications or asynchronous work.
  */
 #define ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER(_id, response_type)                               \
+    ZMK_RPC_RESPONSE_SIZE_MARKER(_id, response_type)                                               \
     static response_type zmk_rpc_custom_subsystem_response_buffer_##_id;                           \
     static inline struct zmk_rpc_custom_storage zmk_rpc_custom_storage_##_id(void) {               \
         if (ZMK_RPC_CUSTOM_CAN_SHARE(response_type)) {                                             \
-            return zmk_rpc_custom_shared_storage();                                                \
+            return zmk_rpc_custom_shared_storage(sizeof(response_type));                           \
         }                                                                                          \
         static uintptr_t generation;                                                               \
         return (struct zmk_rpc_custom_storage){&zmk_rpc_custom_subsystem_response_buffer_##_id,    \
