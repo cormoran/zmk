@@ -34,6 +34,7 @@ Definition file: [zmk/app/src/studio/Kconfig](https://github.com/zmkfirmware/zmk
 | `CONFIG_ZMK_STUDIO_RPC_RX_BUF_SIZE`                                | int  | Number of bytes available for buffering incoming messages                     | 30                                  |
 | `CONFIG_ZMK_STUDIO_RPC_TX_BUF_SIZE`                                | int  | Number of bytes available for buffering outgoing messages                     | 64                                  |
 | `CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_REQUEST_PAYLOAD_MAX_BYTES` | int  | Max bytes for custom subsystem request payloads                               | `CONFIG_ZMK_STUDIO_RPC_RX_BUF_SIZE` |
+| `CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_AUTO`      | bool | Size the shared buffer from compiled response types (experimental)            | n                                   |
 | `CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_SIZE`      | int  | Bytes shared by custom subsystem call responses                               | 0                                   |
 
 ### Sharing custom subsystem response storage
@@ -45,7 +46,15 @@ want to share. For example, `768` lets response structs of 256, 512, and
 768 bytes share 768 bytes. Larger structs keep their own storage. The
 default of `0` keeps all response buffers separate.
 
-This option does not change the wire format, notification storage, or
+To try automatic sizing, set
+`CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_AUTO=y` and remove
+the manual size setting. The build uses `nm` to read size markers from
+Zephyr archives and generates one buffer for the largest eligible response.
+Types requiring stronger alignment keep private storage. This experimental
+mode requires GNU-compatible `nm`, linker garbage collection and LTO disabled.
+Check the reported size and the final ELF when changing toolchains.
+
+Sharing does not change the wire format, notification storage, or
 request size limit. Only use the response allocation macro from synchronous
 call handlers. Keep notification and background work buffers independent.
 
