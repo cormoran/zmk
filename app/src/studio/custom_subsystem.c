@@ -18,6 +18,15 @@ ZMK_RPC_SUBSYSTEM(custom)
 
 ZMK_EVENT_IMPL(zmk_studio_custom_notification);
 
+#if CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_SIZE > 0
+struct zmk_rpc_custom_storage zmk_rpc_custom_shared_storage(void) {
+    static uint8_t data[CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_SIZE] __aligned(
+        __alignof__(z_max_align_t));
+    static uintptr_t generation;
+    return (struct zmk_rpc_custom_storage){data, &generation};
+}
+#endif
+
 bool zmk_rpc_custom_subsystem_encode_response_payload(pb_ostream_t *stream,
                                                       const pb_field_t *payload_field,
                                                       const pb_msgdesc_t *custom_response_msgdesc,
