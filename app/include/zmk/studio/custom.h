@@ -114,6 +114,8 @@ struct zmk_rpc_custom_storage zmk_rpc_custom_shared_storage(void);
 /**
  * Declare storage for a synchronous custom call response. The Studio RPC
  * thread finishes all sizing/encoding passes before dispatching another call.
+ * The size and alignment check is constant. Shared types never reference
+ * the private buffer, so the compiler can omit it.
  * Do not use these buffers for notifications or asynchronous work.
  */
 #define ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER(_id, response_type)                               \
@@ -129,7 +131,7 @@ struct zmk_rpc_custom_storage zmk_rpc_custom_shared_storage(void);
     static inline bool zmk_rpc_custom_subsystem_encode_response_##_id(                             \
         pb_ostream_t *stream, const pb_field_t *payload_field, void *const *arg) {                 \
         struct zmk_rpc_custom_storage storage = zmk_rpc_custom_storage_##_id();                    \
-        if ((uintptr_t) * arg != *storage.generation) {                                            \
+        if (!storage.data || (uintptr_t) * arg != *storage.generation) {                           \
             return false;                                                                          \
         }                                                                                          \
         return zmk_rpc_custom_subsystem_encode_response_payload(                                   \
@@ -139,6 +141,9 @@ struct zmk_rpc_custom_storage zmk_rpc_custom_shared_storage(void);
     static inline response_type *zmk_rpc_custom_subsystem_response_buffer_allocate_##_id(          \
         pb_callback_t *encode_response) {                                                          \
         struct zmk_rpc_custom_storage storage = zmk_rpc_custom_storage_##_id();                    \
+        if (!storage.data) {                                                                       \
+            return NULL;                                                                           \
+        }                                                                                          \
         response_type *response = storage.data;                                                    \
         *response = (response_type)response_type##_init_zero;                                      \
         encode_response->funcs.encode = zmk_rpc_custom_subsystem_encode_response_##_id;            \
@@ -151,7 +156,9 @@ struct zmk_rpc_custom_storage zmk_rpc_custom_shared_storage(void);
  * @param _subsystem_identifier Unique identifier string for the custom subsystem.
  * @param encode_response Pointer to pb_callback_t to be set for encoding response.
  *                        custom_subsystem_handler#encode_response should be passed here.
- * @return Pointer to allocated response buffer of appropriate type.
+ * @return Pointer to the response, or NULL if shared storage is requested from an
+ * ISR or outside the Studio RPC thread. This misuse also triggers a debug assertion.
+ * Check the result before writing the response and return false on failure.
  * @note ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER(_subsystem_identifier, response_type) is required
  * before using this macro.
  */

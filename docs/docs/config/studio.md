@@ -48,3 +48,11 @@ default of `0` keeps all response buffers separate.
 This option does not change the wire format, notification storage, or
 request size limit. Only use the response allocation macro from synchronous
 call handlers. Keep notification and background work buffers independent.
+
+Check the result of `ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER_ALLOCATE`
+before filling in a response. Return `false` from the handler if it is
+`NULL`. Accessing shared storage from an interrupt or another thread logs
+an error and triggers an assertion when assertions are enabled. With
+assertions disabled, allocation returns `NULL` and encoding returns
+`false` without changing the current response. The check does not apply
+to private buffers.

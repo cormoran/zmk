@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
@@ -19,11 +20,20 @@ ZMK_RPC_SUBSYSTEM(custom)
 ZMK_EVENT_IMPL(zmk_studio_custom_notification);
 
 #if CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_SIZE > 0
+extern const k_tid_t studio_rpc_thread;
+
 struct zmk_rpc_custom_storage zmk_rpc_custom_shared_storage(void) {
-    static uint8_t data[CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_SIZE] __aligned(
-        __alignof__(z_max_align_t));
+    if (k_is_in_isr() || k_current_get() != studio_rpc_thread) {
+        LOG_ERR("Shared response accessed outside the Studio RPC thread");
+        __ASSERT_NO_MSG(false);
+        return (struct zmk_rpc_custom_storage){0};
+    }
+
+    static uint8_t
+        shared_response[CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_SIZE] __aligned(
+            __alignof__(z_max_align_t));
     static uintptr_t generation;
-    return (struct zmk_rpc_custom_storage){data, &generation};
+    return (struct zmk_rpc_custom_storage){shared_response, &generation};
 }
 #endif
 
